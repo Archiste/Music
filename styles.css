@@ -1,18 +1,22 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&family=UnifrakturCook:wght@700&display=swap');
-
 :root {
   --white: #ffffff;
   --soft-white: #eeeeee;
   --muted: #969696;
+  --dim: #8a8a8a;
   --line: rgba(255, 255, 255, 0.16);
   --panel: rgba(10, 10, 10, 0.88);
   color: var(--white);
   background: #000;
   font-family: 'DM Mono', monospace;
+  color-scheme: dark;
 }
 
 * {
   box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
@@ -85,24 +89,22 @@ button {
 
 .background-video,
 .video-overlay {
-  z-index: 1;
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.8) 80%);
-}
-
-.background-video,
-.video-overlay {
   position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
-  opacity: 0.9;
+  pointer-events: none;
 }
 
 .background-video {
   z-index: 0;
   object-fit: cover;
   opacity: 0.9;
+}
+
+.video-overlay {
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.8) 80%);
 }
 
 .app-shell {
@@ -138,8 +140,8 @@ button {
   margin-top: 26px;
   padding-top: 14px;
   border-top: 1px solid rgba(255, 255, 255, 0.14);
-  color: #8d8d8d;
-  font-size: 9px;
+  color: var(--dim);
+  font-size: 10px;
   letter-spacing: 0.14em;
   text-decoration: none;
   transition: color 0.2s ease;
@@ -147,6 +149,13 @@ button {
 
 .scroll-cue:hover {
   color: #fff;
+}
+
+.scroll-cue:focus-visible,
+.playlist-item:focus-visible,
+input[type="range"]:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
 }
 
 .scroll-arrow {
@@ -180,18 +189,19 @@ button {
   width: 56px;
   height: 56px;
   flex: 0 0 56px;
-  zoom: 1;
-  border-radius: 1%;
+  border-radius: 8px;
   object-fit: cover;
-  object-position: center 47%;
+  object-position: center;
+  background: #111;
   filter: grayscale(1) contrast(1.15);
   box-shadow: 0 0 0 5px rgba(254, 254, 254, 0.084), 0 10px 24px rgba(0, 0, 0, 0.5);
+  transition: box-shadow 0.2s ease;
   animation: profile-glitch 5s steps(2, end) infinite;
 }
 
 .profile-photo:hover {
+  animation-play-state: paused;
   filter: grayscale(0) contrast(1.15);
-  transform: translateY(-1px);
   box-shadow: 0 0 0 5px rgba(254, 254, 254, 0.12), 0 10px 24px rgba(0, 0, 0, 0.5);
 }
 
@@ -251,9 +261,8 @@ h1 {
   gap: 3px;
   max-height: min(360px, 42vh);
   overflow-y: auto;
-  padding: 0;
+  padding: 0 10px 0 0;
   margin: 0 -10px 28px 0;
-  padding-right: 10px;
   list-style: none;
   scrollbar-color: #626262 transparent;
   scrollbar-width: thin;
@@ -287,7 +296,7 @@ h1 {
 }
 
 .playlist-item span {
-  color: #626262;
+  color: #7a7a7a;
   font-size: 11px;
 }
 
@@ -326,15 +335,15 @@ h1 {
 .progress-wrap input,
 .volume input {
   width: 100%;
-  accent-color: #fff;
   cursor: pointer;
 }
 
 input[type="range"] {
+  --fill: 0%;
   appearance: none;
   height: 4px;
   border-radius: 99px;
-  background: linear-gradient(90deg, #fff, #777);
+  background: linear-gradient(90deg, #fff var(--fill), rgba(255, 255, 255, 0.2) var(--fill));
 }
 
 input[type="range"]::-webkit-slider-thumb {
@@ -356,8 +365,8 @@ input[type="range"]::-moz-range-thumb {
   box-shadow: 0 0 0 1px #fff;
 }
 
-.progress-wrap input {
-  height: 4px;
+input[type="range"]::-moz-range-track {
+  background: transparent;
 }
 
 .time-row {
@@ -367,6 +376,7 @@ input[type="range"]::-moz-range-thumb {
   color: var(--muted);
   font-size: 10px;
 }
+
 
 .controls {
   display: flex;
@@ -386,10 +396,15 @@ input[type="range"]::-moz-range-thumb {
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.06);
   color: var(--soft-white);
-  font-size: 27px;
   line-height: 1;
   cursor: pointer;
   transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.controls button svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
 }
 
 .controls button:hover {
@@ -410,13 +425,29 @@ input[type="range"]::-moz-range-thumb {
   border: 1px solid #ffffff !important;
   background: #ffffff !important;
   color: #171717 !important;
-  font-size: 18px !important;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42), 0 0 0 5px rgba(255, 255, 255, 0.06);
+}
+
+.play-button svg {
+  width: 24px !important;
+  height: 24px !important;
 }
 
 .play-button:hover {
   background: #dddddd !important;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 0 7px rgba(255, 255, 255, 0.08);
+}
+
+.play-button .icon-pause {
+  display: none;
+}
+
+.play-button[data-state="playing"] .icon-play {
+  display: none;
+}
+
+.play-button[data-state="playing"] .icon-pause {
+  display: block;
 }
 
 .volume {
@@ -477,8 +508,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .discord-heading,
-.discord-activity,
-.discord-link {
+.discord-activity {
   display: flex;
   align-items: center;
 }
@@ -510,7 +540,14 @@ input[type="range"]::-moz-range-thumb {
   border: 1px solid rgba(255, 255, 255, 0.65);
   border-radius: 8px;
   object-fit: cover;
+  object-position: center;
+  background: #111;
   filter: grayscale(1) contrast(1.15);
+  transition: filter 0.2s ease;
+}
+
+.discord-avatar:hover {
+  filter: grayscale(0) contrast(1.15);
 }
 
 .discord-label strong {
@@ -524,40 +561,6 @@ input[type="range"]::-moz-range-thumb {
 .glitch-text {
   position: relative;
   display: inline-block;
-}
-
-.glitch-text::before,
-.glitch-text::after {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  overflow: hidden;
-  color: #fff;
-  content: attr(data-text);
-  pointer-events: none;
-}
-
-.glitch-text::before {
-  animation: username-glitch-top 3.4s steps(2, end) infinite;
-  text-shadow: 2px 0 #777;
-}
-
-.glitch-text::after {
-  animation: username-glitch-bottom 3.4s steps(2, end) infinite;
-  text-shadow: -2px 0 #aaa;
-}
-
-@keyframes username-glitch-top {
-  0%, 88%, 100% { clip-path: inset(0 0 100% 0); transform: translateX(0); }
-  90% { clip-path: inset(0 0 48% 0); transform: translateX(-2px); }
-  93% { clip-path: inset(0 0 72% 0); transform: translateX(2px); }
-}
-
-@keyframes username-glitch-bottom {
-  0%, 88%, 100% { clip-path: inset(100% 0 0 0); transform: translateX(0); }
-  90% { clip-path: inset(58% 0 0 0); transform: translateX(2px); }
-  94% { clip-path: inset(76% 0 0 0); transform: translateX(-2px); }
 }
 
 @keyframes profile-glitch {
@@ -574,6 +577,7 @@ input[type="range"]::-moz-range-thumb {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
@@ -618,6 +622,7 @@ input[type="range"]::-moz-range-thumb {
   width: 64px;
   height: 64px;
   flex: 0 0 64px;
+  overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.26);
   border-radius: 5px;
   background: linear-gradient(135deg, #292929, #080808);
@@ -658,43 +663,10 @@ input[type="range"]::-moz-range-thumb {
   line-height: 1.35;
 }
 
-.discord-link {
-  justify-content: space-between;
-  margin-top: 18px;
-  padding-top: 13px;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  color: #bcbcbc;
-  font-size: 12px;
-  text-decoration: none;
-  transition: color 0.2s ease;
-}
-
-.discord-link:hover {
-  color: #fff;
-}
-
-.discord-profile-link {
-  display: inline-flex;
-  justify-content: space-between;
-  width: min(560px, 100%);
-  margin-top: 12px;
-  padding: 14px 2px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  color: #bcbcbc;
-  font-size: 12px;
-  text-decoration: none;
-  transition: color 0.2s ease;
-}
-
-.discord-profile-link:hover {
-  color: #fff;
-}
-
 .discord-scroll-cue {
   width: min(560px, 100%);
   margin: 28px auto 0;
 }
-
 .paris-page {
   display: flex;
   flex-direction: column;
@@ -756,56 +728,11 @@ input[type="range"]::-moz-range-thumb {
   font-family: 'UnifrakturCook', serif;
   font-size: clamp(36px, 8vw, 68px);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
   line-height: 1;
   text-align: center;
   text-shadow: 2px 2px 0 #555, 0 0 18px rgba(255, 255, 255, 0.18);
-}
-
-.gothic-clock time::before,
-.gothic-clock time::after {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  content: attr(data-glitch);
-  opacity: 0;
-}
-
-.gothic-clock time::before {
-  color: #ffffff;
-  text-shadow: 3px 0 #ffffff;
-}
-
-.gothic-clock time::after {
-  color: #777777;
-  text-shadow: -3px 0 #777777;
-}
-
-.gothic-clock time.clock-glitch::before {
-  animation: clock-glitch-before 0.32s steps(2, end);
-}
-
-.gothic-clock time.clock-glitch::after {
-  animation: clock-glitch-after 0.32s steps(2, end);
-}
-
-.gothic-clock time.clock-minute-glitch::before,
-.gothic-clock time.clock-minute-glitch::after {
-  animation-duration: 0.62s;
-}
-
-@keyframes clock-glitch-before {
-  0%, 100% { clip-path: inset(0 0 100% 0); opacity: 0; transform: translateX(0); }
-  18% { clip-path: inset(12% 0 48% 0); opacity: 0.8; transform: translateX(-4px); }
-  42% { clip-path: inset(68% 0 8% 0); opacity: 0.65; transform: translateX(3px); }
-  68% { clip-path: inset(34% 0 37% 0); opacity: 0.45; transform: translateX(-2px); }
-}
-
-@keyframes clock-glitch-after {
-  0%, 100% { clip-path: inset(100% 0 0 0); opacity: 0; transform: translateX(0); }
-  22% { clip-path: inset(52% 0 16% 0); opacity: 0.72; transform: translateX(4px); }
-  51% { clip-path: inset(8% 0 72% 0); opacity: 0.55; transform: translateX(-3px); }
-  75% { clip-path: inset(63% 0 22% 0); opacity: 0.4; transform: translateX(2px); }
 }
 
 .gothic-cross {
@@ -813,38 +740,23 @@ input[type="range"]::-moz-range-thumb {
   font-size: 16px;
   text-align: center;
 }
-
 .clock-card > .clock-caption {
   color: #8f8f8f;
   font-size: 11px;
   letter-spacing: 0.2em;
 }
-
 .site-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: min(560px, 100%);
+  margin-top: 28px;
   padding: 16px 4px 0;
   border-top: 1px solid rgba(255, 255, 255, 0.18);
-  color: #777;
-  font-size: 9px;
+  color: var(--dim);
+  font-size: 10px;
   letter-spacing: 0.14em;
 }
-
-.footer-mark {
-  color: #fff;
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: 18px;
-  line-height: 0.5;
-}
-
-.footer-status {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 @media (max-width: 520px) {
   .app-shell {
     padding: 16px;
@@ -886,9 +798,7 @@ input[type="range"]::-moz-range-thumb {
     font-size: 14px;
   }
 
-  .activity-copy span,
-  .discord-link {
+  .activity-copy span {
     font-size: 11px;
   }
-
 }
