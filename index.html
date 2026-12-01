@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
   <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
   <meta name="description" content="Archiste - lecteur audio, activité Discord et heure de Paris.">
 
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; media-src 'self'; connect-src 'self' wss://api.lanyard.rest; form-action 'self'; upgrade-insecure-requests">
@@ -21,7 +22,6 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Archiste - Music Player">
 
-  
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Archiste - Music Player">
   <meta name="twitter:description" content="Un lecteur audio glitch.">
@@ -29,11 +29,10 @@
 
   <title>Archiste - Music Player</title>
 
-
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
-    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&family=UnifrakturCook:wght@700&display=swap"
     rel="stylesheet"
   >
   <link rel="stylesheet" href="styles.css">
@@ -50,6 +49,7 @@
     muted
     loop
     playsinline
+    disablepictureinpicture
     aria-hidden="true"
   >
     <source
@@ -62,7 +62,6 @@
 
   <main class="app-shell">
 
-    <!-- MUSIC PLAYER -->
     <section class="player-page" aria-label="Lecteur de musique">
 
       <section class="player" aria-label="Music player">
@@ -74,6 +73,9 @@
             <img
               class="profile-photo"
               src="archiste.png"
+              width="56"
+              height="56"
+              decoding="async"
               alt="Photo de profil d'Archiste"
             >
 
@@ -188,6 +190,7 @@
             min="0"
             max="100"
             value="0"
+            step="0.1"
             aria-label="Track progress"
           >
 
@@ -204,26 +207,42 @@
             id="previous-button"
             type="button"
             aria-label="Previous track"
-          ></button>
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M6 6h2v12H6zM20 6v12L9.5 12z"/>
+            </svg>
+          </button>
 
           <button
             class="play-button"
             id="play-button"
             type="button"
+            data-state="paused"
             aria-label="Play"
-          ></button>
+          >
+            <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+            <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M6 5h4v14H6zM14 5h4v14h-4z"/>
+            </svg>
+          </button>
 
           <button
             id="next-button"
             type="button"
             aria-label="Next track"
-          ></button>
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M16 6h2v12h-2zM4 6l10.5 6L4 18z"/>
+            </svg>
+          </button>
 
         </div>
 
         <div class="volume">
 
-          <span>-</span>
+          <span aria-hidden="true">-</span>
 
           <input
             id="volume"
@@ -235,7 +254,7 @@
             aria-label="Volume"
           >
 
-          <span>+</span>
+          <span aria-hidden="true">+</span>
 
         </div>
 
@@ -291,6 +310,9 @@
             <img
               class="discord-avatar"
               src="archiste.png"
+              width="64"
+              height="64"
+              decoding="async"
               alt=""
             >
 
@@ -311,6 +333,7 @@
           <span
             class="discord-status"
             id="discord-status"
+            role="status"
           >
             <i aria-hidden="true"></i>
             CONNEXION...
@@ -373,6 +396,7 @@
       </footer>
 
     </section>
+
     <section
       class="paris-page"
       id="paris-page"
