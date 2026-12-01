@@ -15,20 +15,77 @@ const activityDetails = document.querySelector('#activity-details');
 const activityCover = document.querySelector('#activity-cover');
 const discordUsername = document.querySelector('#discord-username');
 const parisTime = document.querySelector('#paris-time');
-const discordUserId = '659094544939352064';
+const avatarImages = [...document.querySelectorAll('.profile-photo, .discord-avatar')];
 const pages = [...document.querySelectorAll('.player-page, .discord-page, .paris-page')];
+
+const discordUserId = '659094544939352064';
+const FALLBACK_AVATAR = 'archiste.png';
+const AVATAR_KEY = 'archiste:discord-avatar';
+const VOLUME_KEY = 'archiste:volume';
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
 let discordSocket;
 let discordHeartbeat;
+let reconnectDelay = 2000;
 let audioContext;
 let analyser;
 let frequencyData;
-let animationFrame;
+let animationFrame = 0;
 let currentIndex = 0;
 
 const formatTime = (seconds) => {
   if (!Number.isFinite(seconds)) return '0:00';
   return `${Math.floor(seconds / 60)}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`;
 };
+
+function storageGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function storageSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+  }
+}
+
+function setFill(input, ratio) {
+  input.style.setProperty('--fill', `${Math.max(0, Math.min(1, ratio)) * 100}%`);
+}
+
+function discordAvatarUrl(user) {
+  if (!user || !user.id || !user.avatar) return '';
+  if (!/^\d+$/.test(user.id) || !/^[a-z_0-9]+$/i.test(user.avatar)) return '';
+  return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=256`;
+}
+
+function setAvatar(url) {
+  if (!url) return;
+  avatarImages.forEach((image) => {
+    if (image.dataset.avatarUrl === url) return;
+    image.dataset.avatarUrl = url;
+    image.src = url;
+  });
+  updateMediaSessionArtwork();
+}
+
+avatarImages.forEach((image) => {
+  image.addEventListener('error', () => {
+    if (image.dataset.avatarUrl) {
+      delete image.dataset.avatarUrl;
+      image.src = FALLBACK_AVATAR;
+    }
+  });
+});
+
+const cachedAvatar = storageGet(AVATAR_KEY);
+if (cachedAvatar && cachedAvatar.startsWith('https://cdn.discordapp.com/avatars/')) {
+  setAvatar(cachedAvatar);
+}
 
 function setActivityCover(url) {
   activityCover.replaceChildren();
@@ -42,8 +99,19 @@ function setActivityCover(url) {
     image.loading = 'lazy';
     activityCover.append(image);
   } catch {
-    return;
   }
+}
+
+function updateMediaSessionArtwork() {
+  if (!('mediaSession' in navigator) || !navigator.mediaSession.metadata) return;
+  const artwork = avatarImages[0]?.src;
+  if (artwork) navigator.mediaSession.metadata.artwork = [{ src: artwork, sizes: '256x256' }];
+}
+
+function updateMediaSession(title) {
+  if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
+  navigator.mediaSession.metadata = new MediaMetadata({ title, artist: 'Archiste', album: 'Mes likes' });
+  updateMediaSessionArtwork();
 }
 
 function loadTrack(index, play = false) {
@@ -51,37 +119,66 @@ function loadTrack(index, play = false) {
   if (!item) return;
   currentIndex = index;
   audio.src = item.dataset.src;
-  nowTitle.textContent = item.querySelector('.track-name').textContent;
-  playlistItems.forEach((entry, entryIndex) => entry.classList.toggle('active', entryIndex === index));
+  const title = item.querySelector('.track-name').textContent.trim();
+  nowTitle.textContent = title;
+  document.title = `${title} · Archiste`;
+  playlistItems.forEach((entry, entryIndex) => {
+    const isActive = entryIndex === index;
+    entry.classList.toggle('active', isActive);
+    if (isActive) entry.setAttribute('aria-current', 'true');
+    else entry.removeAttribute('aria-current');
+  });
   item.scrollIntoView({ block: 'nearest' });
+  updateMediaSession(title);
   if (play) audio.play().catch(() => {});
 }
 
-function startVisualizer() {
-  if (!audioContext) {
-    audioContext = new AudioContext();
-    analyser = audioContext.createAnalyser();
-    analyser.fftSize = 128;
-    analyser.smoothingTimeConstant = 0.82;
-    audioContext.createMediaElementSource(audio).connect(analyser);
-    analyser.connect(audioContext.destination);
-    frequencyData = new Uint8Array(analyser.frequencyBinCount);
-  }
+const previousTrack = () => loadTrack((currentIndex - 1 + playlistItems.length) % playlistItems.length, true);
+const nextTrack = () => loadTrack((currentIndex + 1) % playlistItems.length, true);
+const togglePlayback = () => {
+  if (audio.paused) audio.play().catch(() => {});
+  else audio.pause();
+};
 
-  if (audioContext.state === 'suspended') audioContext.resume();
+function setPlayState(isPlaying) {
+  playButton.dataset.state = isPlaying ? 'playing' : 'paused';
+  playButton.setAttribute('aria-label', isPlaying ? 'Pause' : 'Play');
+}
+
+function startVisualizer() {
+  try {
+    if (!audioContext) {
+      audioContext = new AudioContext();
+      analyser = audioContext.createAnalyser();
+      analyser.fftSize = 128;
+      analyser.smoothingTimeConstant = 0.82;
+      audioContext.createMediaElementSource(audio).connect(analyser);
+      analyser.connect(audioContext.destination);
+      frequencyData = new Uint8Array(analyser.frequencyBinCount);
+    }
+    if (audioContext.state === 'suspended') audioContext.resume();
+  } catch {
+    return;
+  }
   cancelAnimationFrame(animationFrame);
   drawVisualizer();
+}
+
+function stopVisualizer() {
+  cancelAnimationFrame(animationFrame);
+  animationFrame = 0;
+  visualizerContext.clearRect(0, 0, visualizer.width, visualizer.height);
 }
 
 function drawVisualizer() {
   const width = visualizer.clientWidth;
   const height = visualizer.clientHeight;
   const pixelRatio = window.devicePixelRatio || 1;
-  if (visualizer.width !== width * pixelRatio || visualizer.height !== height * pixelRatio) {
-    visualizer.width = width * pixelRatio;
-    visualizer.height = height * pixelRatio;
-    visualizerContext.scale(pixelRatio, pixelRatio);
+  if (visualizer.width !== Math.round(width * pixelRatio) || visualizer.height !== Math.round(height * pixelRatio)) {
+    visualizer.width = Math.round(width * pixelRatio);
+    visualizer.height = Math.round(height * pixelRatio);
   }
+  visualizerContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
   analyser.getByteFrequencyData(frequencyData);
   visualizerContext.clearRect(0, 0, width, height);
@@ -104,16 +201,27 @@ function drawVisualizer() {
   animationFrame = requestAnimationFrame(drawVisualizer);
 }
 
-function updateDiscordActivity(presence) {
-  const allowedStatuses = new Set(['online', 'idle', 'dnd', 'offline']);
-  const status = allowedStatuses.has(presence.discord_status) ? presence.discord_status : 'offline';
-  discordUsername.textContent = 'archiste.';
-  discordUsername.dataset.text = 'archiste.';
-  discordStatus.className = `discord-status ${status}`;
+function setDiscordStatus(statusClass, label) {
+  discordStatus.className = `discord-status ${statusClass}`;
   discordStatus.replaceChildren();
   const statusIndicator = document.createElement('i');
   statusIndicator.setAttribute('aria-hidden', 'true');
-  discordStatus.append(statusIndicator, document.createTextNode(` ${status.toUpperCase()}`));
+  discordStatus.append(statusIndicator, document.createTextNode(` ${label}`));
+}
+
+function updateDiscordActivity(presence) {
+  const allowedStatuses = new Set(['online', 'idle', 'dnd', 'offline']);
+  const status = allowedStatuses.has(presence.discord_status) ? presence.discord_status : 'offline';
+
+  const avatarUrl = discordAvatarUrl(presence.discord_user);
+  if (avatarUrl) {
+    setAvatar(avatarUrl);
+    storageSet(AVATAR_KEY, avatarUrl);
+  }
+
+  discordUsername.textContent = 'archiste.';
+  discordUsername.dataset.text = 'archiste.';
+  setDiscordStatus(status, status.toUpperCase());
 
   if (presence.spotify) {
     activityName.textContent = presence.spotify.song;
@@ -136,11 +244,15 @@ function updateDiscordActivity(presence) {
 }
 
 function connectDiscord() {
-  discordSocket = new WebSocket('wss://api.lanyard.rest/socket');
-  discordSocket.addEventListener('open', () => {
-    discordSocket.send(JSON.stringify({ op: 2, d: { subscribe_to_id: discordUserId } }));
+  const socket = new WebSocket('wss://api.lanyard.rest/socket');
+  discordSocket = socket;
+
+  socket.addEventListener('open', () => {
+    reconnectDelay = 2000;
+    socket.send(JSON.stringify({ op: 2, d: { subscribe_to_id: discordUserId } }));
   });
-  discordSocket.addEventListener('message', ({ data }) => {
+
+  socket.addEventListener('message', ({ data }) => {
     let message;
     try {
       message = JSON.parse(data);
@@ -149,94 +261,155 @@ function connectDiscord() {
     }
     if (message.op === 1) {
       clearInterval(discordHeartbeat);
-      discordHeartbeat = setInterval(() => discordSocket.send(JSON.stringify({ op: 3 })), message.d.heartbeat_interval);
+      discordHeartbeat = setInterval(() => {
+        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ op: 3 }));
+      }, message.d.heartbeat_interval);
     }
     if (message.op === 0 && message.d) updateDiscordActivity(message.d);
   });
-  discordSocket.addEventListener('close', () => {
+
+  socket.addEventListener('close', () => {
     clearInterval(discordHeartbeat);
-    discordStatus.className = 'discord-status offline';
-    discordStatus.replaceChildren();
-    const statusIndicator = document.createElement('i');
-    statusIndicator.setAttribute('aria-hidden', 'true');
-    discordStatus.append(statusIndicator, document.createTextNode(' DÉCONNECTÉ'));
-    setTimeout(connectDiscord, 5000);
+    setDiscordStatus('offline', 'DÉCONNECTÉ');
+    setTimeout(connectDiscord, reconnectDelay);
+    reconnectDelay = Math.min(reconnectDelay * 2, 30000);
   });
-  discordSocket.addEventListener('error', () => discordSocket.close());
+
+  socket.addEventListener('error', () => socket.close());
 }
+
+const parisFormatter = new Intl.DateTimeFormat('fr-FR', {
+  timeZone: 'Europe/Paris',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
 
 function updateParisTime() {
   const now = new Date();
-  const timeParts = new Intl.DateTimeFormat('fr-FR', {
-    timeZone: 'Europe/Paris',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).formatToParts(now);
-  const timeValues = Object.fromEntries(timeParts.map(({ type, value }) => [type, value]));
-  parisTime.textContent = `${timeValues.hour}:${timeValues.minute}:${timeValues.second}`;
-  parisTime.dataset.glitch = parisTime.textContent;
+  const timeValues = Object.fromEntries(parisFormatter.formatToParts(now).map(({ type, value }) => [type, value]));
+  const text = `${timeValues.hour}:${timeValues.minute}:${timeValues.second}`;
+  parisTime.textContent = text;
+  parisTime.dataset.glitch = text;
   parisTime.dateTime = now.toISOString();
+
   parisTime.classList.remove('clock-glitch', 'clock-minute-glitch');
+  if (reducedMotion.matches) return;
   void parisTime.offsetWidth;
   parisTime.classList.add('clock-glitch');
   if (timeValues.second === '00') parisTime.classList.add('clock-minute-glitch');
 }
 
+function tickClock() {
+  updateParisTime();
+  setTimeout(tickClock, 1000 - (Date.now() % 1000) + 5);
+}
+
 function navigateToPage(direction) {
   const currentPage = pages.reduce((closestIndex, page, index) => {
-    const distance = Math.abs(page.getBoundingClientRect().top + window.scrollY - window.scrollY);
-    const closestDistance = Math.abs(pages[closestIndex].getBoundingClientRect().top + window.scrollY - window.scrollY);
+    const distance = Math.abs(page.getBoundingClientRect().top);
+    const closestDistance = Math.abs(pages[closestIndex].getBoundingClientRect().top);
     return distance < closestDistance ? index : closestIndex;
   }, 0);
   const nextIndex = Math.max(0, Math.min(pages.length - 1, currentPage + direction));
   if (nextIndex === currentPage) return;
-  document.body.classList.remove('glitching');
-  void document.body.offsetWidth;
-  document.body.classList.add('glitching');
-  pages[nextIndex].scrollIntoView({ behavior: 'smooth', block: 'start' });
-  setTimeout(() => document.body.classList.remove('glitching'), 500);
+
+  if (!reducedMotion.matches) {
+    document.body.classList.remove('glitching');
+    void document.body.offsetWidth;
+    document.body.classList.add('glitching');
+    setTimeout(() => document.body.classList.remove('glitching'), 500);
+  }
+  pages[nextIndex].scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
 }
 
 document.addEventListener('keydown', (event) => {
-  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName) || event.target.isContentEditable) return;
-  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const target = event.target;
+  const isFormField = ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable;
+
+  if (event.key === 'ArrowRight' && !isFormField) {
     event.preventDefault();
     navigateToPage(1);
-  }
-  if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+  } else if (event.key === 'ArrowLeft' && !isFormField) {
     event.preventDefault();
     navigateToPage(-1);
+  } else if (event.code === 'Space' && !isFormField && target.tagName !== 'BUTTON' && target.tagName !== 'A') {
+    event.preventDefault();
+    togglePlayback();
   }
 });
 
-playlistItems.forEach((item, index) => item.addEventListener('click', () => loadTrack(index, true)));
-document.querySelector('#previous-button').addEventListener('click', () => loadTrack((currentIndex - 1 + playlistItems.length) % playlistItems.length, true));
-document.querySelector('#next-button').addEventListener('click', () => loadTrack((currentIndex + 1) % playlistItems.length, true));
-playButton.addEventListener('click', () => {
-  startVisualizer();
-  audio.paused ? audio.play() : audio.pause();
+playlistItems.forEach((item, index) => {
+  item.tabIndex = 0;
+  item.addEventListener('click', () => loadTrack(index, true));
+  item.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.code === 'Space') {
+      event.preventDefault();
+      loadTrack(index, true);
+    }
+  });
 });
-volume.addEventListener('input', () => { audio.volume = volume.value; });
+
+document.querySelector('#previous-button').addEventListener('click', previousTrack);
+document.querySelector('#next-button').addEventListener('click', nextTrack);
+playButton.addEventListener('click', togglePlayback);
+
+volume.addEventListener('input', () => {
+  audio.volume = Number(volume.value);
+  setFill(volume, audio.volume);
+  storageSet(VOLUME_KEY, String(audio.volume));
+});
+
 progress.addEventListener('input', () => {
   if (audio.duration) audio.currentTime = (progress.value / 100) * audio.duration;
+  setFill(progress, progress.value / 100);
 });
+
 audio.addEventListener('loadedmetadata', () => { duration.textContent = formatTime(audio.duration); });
 audio.addEventListener('error', () => { nowTitle.textContent = 'Fichier audio introuvable'; });
 audio.addEventListener('timeupdate', () => {
   currentTime.textContent = formatTime(audio.currentTime);
-  progress.value = audio.duration ? (audio.currentTime / audio.duration) * 100 : 0;
+  const ratio = audio.duration ? audio.currentTime / audio.duration : 0;
+  progress.value = ratio * 100;
+  setFill(progress, ratio);
 });
 audio.addEventListener('play', () => {
   startVisualizer();
-  playButton.textContent = '';
+  setPlayState(true);
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
 });
-audio.addEventListener('pause', () => { playButton.textContent = ''; });
-audio.addEventListener('ended', () => loadTrack((currentIndex + 1) % playlistItems.length, true));
-audio.volume = volume.value;
+audio.addEventListener('pause', () => {
+  stopVisualizer();
+  setPlayState(false);
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+});
+audio.addEventListener('ended', nextTrack);
+
+if ('mediaSession' in navigator) {
+  const actions = {
+    play: () => audio.play().catch(() => {}),
+    pause: () => audio.pause(),
+    previoustrack: previousTrack,
+    nexttrack: nextTrack,
+    seekto: ({ seekTime }) => { if (Number.isFinite(seekTime)) audio.currentTime = seekTime; },
+  };
+  Object.entries(actions).forEach(([action, handler]) => {
+    try {
+      navigator.mediaSession.setActionHandler(action, handler);
+    } catch {
+    }
+  });
+}
+
+const savedVolume = Number(storageGet(VOLUME_KEY));
+if (storageGet(VOLUME_KEY) !== null && savedVolume >= 0 && savedVolume <= 1) volume.value = String(savedVolume);
+audio.volume = Number(volume.value);
+setFill(volume, audio.volume);
+setFill(progress, 0);
+setPlayState(false);
 trackCount.textContent = `${String(playlistItems.length).padStart(2, '0')} titres`;
 loadTrack(0);
 connectDiscord();
-updateParisTime();
-setInterval(updateParisTime, 1000);
+tickClock();
